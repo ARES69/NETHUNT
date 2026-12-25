@@ -5,12 +5,17 @@ import NetworkMap from './components/NetworkMap';
 import DeviceList from './components/DeviceList';
 import DeviceDetails from './components/DeviceDetails';
 import Toolbar from './components/Toolbar';
+import Sidebar from './components/Sidebar';
+import Dashboard from './components/Dashboard';
+import ExportPanel from './components/ExportPanel';
 
 export default function App() {
   const [devices, setDevices] = useState<NetworkDevice[]>([]);
   const [selectedDevice, setSelectedDevice] = useState<NetworkDevice | null>(null);
   const [activeView, setActiveView] = useState('both');
+  const [activeSection, setActiveSection] = useState('dashboard');
   const [filter, setFilter] = useState('all');
+  const [showExport, setShowExport] = useState(false);
   const [scanState, setScanState] = useState<ScanState>({
     isScanning: false,
     progress: 0,
@@ -121,6 +126,17 @@ export default function App() {
     addLog(`Selected device: ${device.hostname} (${device.ip})`);
   }, [addLog]);
 
+  const handleSectionChange = useCallback((section: string) => {
+    setActiveSection(section);
+    if (section === 'map') {
+      setActiveView('map');
+    } else if (section === 'devices') {
+      setActiveView('list');
+    } else if (section === 'dashboard') {
+      setActiveView('dashboard');
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
       if (scanIntervalRef.current) clearInterval(scanIntervalRef.current);
@@ -162,7 +178,12 @@ export default function App() {
         <button className="px-2 py-0.5 hover:bg-gray-700 rounded text-gray-300 transition-colors">Tools</button>
         <button className="px-2 py-0.5 hover:bg-gray-700 rounded text-gray-300 transition-colors">View</button>
         <button className="px-2 py-0.5 hover:bg-gray-700 rounded text-gray-300 transition-colors">Scan</button>
-        <button className="px-2 py-0.5 hover:bg-gray-700 rounded text-gray-300 transition-colors">Export</button>
+        <button 
+          onClick={() => setShowExport(true)}
+          className="px-2 py-0.5 hover:bg-gray-700 rounded text-gray-300 transition-colors"
+        >
+          Export
+        </button>
         <button className="px-2 py-0.5 hover:bg-gray-700 rounded text-gray-300 transition-colors">Help</button>
         <div className="ml-auto text-[10px] text-gray-500 font-mono">
           {new Date().toLocaleDateString()} | Subnet: 192.168.1.0/24
@@ -179,97 +200,135 @@ export default function App() {
         onViewChange={setActiveView}
       />
 
-      {/* Main Content */}
+      {/* Main Content with Sidebar */}
       <div className="flex-1 flex overflow-hidden">
-        {/* Left Panel - Device List or Map */}
-        <div className={`flex flex-col overflow-hidden ${
-          activeView === 'both' ? 'w-1/2' : 'flex-1'
-        }`}>
-          {(activeView === 'list' || activeView === 'both') && (
-            <div className={`border-r border-gray-700 ${activeView === 'both' ? 'h-full' : 'flex-1'}`}>
-              <div className="h-6 bg-gray-800 border-b border-gray-700 flex items-center px-2">
-                <span className="text-[10px] text-gray-400 font-semibold">📋 DEVICES</span>
-                <div className="ml-auto flex gap-1">
-                  <div className="w-3 h-3 flex items-center justify-center rounded-sm hover:bg-gray-600 text-gray-500">
-                    <span className="text-[8px]">—</span>
-                  </div>
-                  <div className="w-3 h-3 flex items-center justify-center rounded-sm hover:bg-gray-600 text-gray-500">
-                    <span className="text-[8px]">□</span>
-                  </div>
+        {/* Sidebar */}
+        <Sidebar
+          devices={devices}
+          isScanning={scanState.isScanning}
+          activeSection={activeSection}
+          onSectionChange={handleSectionChange}
+          onExport={() => setShowExport(true)}
+        />
+
+        {/* Main Content Area */}
+        <div className="flex-1 flex flex-col overflow-hidden">
+          {/* Content based on active view */}
+          <div className="flex-1 flex overflow-hidden">
+            {/* Dashboard View */}
+            {activeView === 'dashboard' && (
+              <div className="flex-1">
+                <Dashboard
+                  devices={devices}
+                  isScanning={scanState.isScanning}
+                  scanTime={scanState.scanTime}
+                />
+              </div>
+            )}
+
+            {/* Map View */}
+            {activeView === 'map' && (
+              <div className="flex-1">
+                <div className="h-6 bg-gray-800 border-b border-gray-700 flex items-center px-2">
+                  <span className="text-[10px] text-gray-400 font-semibold">🗺️ NETWORK MAP</span>
+                </div>
+                <div className="h-[calc(100%-24px)]">
+                  <NetworkMap
+                    devices={devices}
+                    onDeviceSelect={handleDeviceSelect}
+                    selectedDeviceId={selectedDevice?.id || null}
+                  />
                 </div>
               </div>
-              <DeviceList
-                devices={devices}
-                onDeviceSelect={handleDeviceSelect}
-                selectedDeviceId={selectedDevice?.id || null}
-                filter={filter}
-                onFilterChange={setFilter}
-              />
-            </div>
-          )}
-          {activeView === 'map' && (
-            <div className="flex-1">
-              <div className="h-6 bg-gray-800 border-b border-gray-700 flex items-center px-2">
-                <span className="text-[10px] text-gray-400 font-semibold">🗺️ NETWORK MAP</span>
+            )}
+
+            {/* List View */}
+            {activeView === 'list' && (
+              <div className="flex-1 flex">
+                <div className="flex-1 border-r border-gray-700">
+                  <div className="h-6 bg-gray-800 border-b border-gray-700 flex items-center px-2">
+                    <span className="text-[10px] text-gray-400 font-semibold">📋 DEVICES</span>
+                  </div>
+                  <DeviceList
+                    devices={devices}
+                    onDeviceSelect={handleDeviceSelect}
+                    selectedDeviceId={selectedDevice?.id || null}
+                    filter={filter}
+                    onFilterChange={setFilter}
+                  />
+                </div>
+                {selectedDevice && (
+                  <div className="w-72 flex flex-col">
+                    <div className="h-6 bg-gray-800 border-b border-gray-700 flex items-center px-2">
+                      <span className="text-[10px] text-gray-400 font-semibold">🔍 DEVICE DETAILS</span>
+                      <button
+                        onClick={() => setSelectedDevice(null)}
+                        className="ml-auto w-4 h-4 flex items-center justify-center rounded-sm hover:bg-gray-600 text-gray-500"
+                      >
+                        <span className="text-[9px]">✕</span>
+                      </button>
+                    </div>
+                    <DeviceDetails
+                      device={selectedDevice}
+                      onClose={() => setSelectedDevice(null)}
+                    />
+                  </div>
+                )}
               </div>
-              <div className="h-[calc(100%-24px)]">
-                <NetworkMap
-                  devices={devices}
-                  onDeviceSelect={handleDeviceSelect}
-                  selectedDeviceId={selectedDevice?.id || null}
+            )}
+
+            {/* Split View */}
+            {activeView === 'both' && (
+              <>
+                <div className="w-1/2 flex flex-col border-r border-gray-700">
+                  <div className="h-6 bg-gray-800 border-b border-gray-700 flex items-center px-2">
+                    <span className="text-[10px] text-gray-400 font-semibold">📋 DEVICES</span>
+                  </div>
+                  <DeviceList
+                    devices={devices}
+                    onDeviceSelect={handleDeviceSelect}
+                    selectedDeviceId={selectedDevice?.id || null}
+                    filter={filter}
+                    onFilterChange={setFilter}
+                  />
+                </div>
+                <div className="w-1/2 flex flex-col">
+                  <div className="h-6 bg-gray-800 border-b border-gray-700 flex items-center px-2">
+                    <span className="text-[10px] text-gray-400 font-semibold">🗺️ NETWORK MAP</span>
+                  </div>
+                  <div className="flex-1">
+                    <NetworkMap
+                      devices={devices}
+                      onDeviceSelect={handleDeviceSelect}
+                      selectedDeviceId={selectedDevice?.id || null}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Device Details Panel (for map and split views) */}
+          {selectedDevice && (activeView === 'map' || activeView === 'both') && (
+            <div className="h-48 border-t border-gray-700 flex flex-col">
+              <div className="h-6 bg-gray-800 border-b border-gray-700 flex items-center px-2">
+                <span className="text-[10px] text-gray-400 font-semibold">🔍 DEVICE DETAILS</span>
+                <button
+                  onClick={() => setSelectedDevice(null)}
+                  className="ml-auto w-4 h-4 flex items-center justify-center rounded-sm hover:bg-gray-600 text-gray-500"
+                >
+                  <span className="text-[9px]">✕</span>
+                </button>
+              </div>
+              <div className="flex-1 overflow-hidden">
+                <DeviceDetails
+                  device={selectedDevice}
+                  onClose={() => setSelectedDevice(null)}
                 />
               </div>
             </div>
           )}
         </div>
-
-        {/* Right Panel - Map or Details */}
-        {activeView === 'both' && (
-          <div className="w-1/2 flex flex-col overflow-hidden">
-            {/* Network Map */}
-            <div className="flex-1 border-l border-gray-700">
-              <div className="h-6 bg-gray-800 border-b border-gray-700 flex items-center px-2">
-                <span className="text-[10px] text-gray-400 font-semibold">🗺️ NETWORK MAP</span>
-                <div className="ml-auto flex gap-1">
-                  <div className="w-3 h-3 flex items-center justify-center rounded-sm hover:bg-gray-600 text-gray-500">
-                    <span className="text-[8px]">—</span>
-                  </div>
-                  <div className="w-3 h-3 flex items-center justify-center rounded-sm hover:bg-gray-600 text-gray-500">
-                    <span className="text-[8px]">□</span>
-                  </div>
-                </div>
-              </div>
-              <div className="h-[calc(100%-24px)]">
-                <NetworkMap
-                  devices={devices}
-                  onDeviceSelect={handleDeviceSelect}
-                  selectedDeviceId={selectedDevice?.id || null}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Device Details Panel */}
-        {(activeView === 'list' || activeView === 'both') && selectedDevice && (
-          <div className="w-72 border-l border-gray-700 flex flex-col overflow-hidden">
-            <div className="h-6 bg-gray-800 border-b border-gray-700 flex items-center px-2">
-              <span className="text-[10px] text-gray-400 font-semibold">🔍 DEVICE DETAILS</span>
-              <div className="ml-auto flex gap-1">
-                <button
-                  onClick={() => setSelectedDevice(null)}
-                  className="w-3 h-3 flex items-center justify-center rounded-sm hover:bg-gray-600 text-gray-500"
-                >
-                  <span className="text-[8px]">✕</span>
-                </button>
-              </div>
-            </div>
-            <DeviceDetails
-              device={selectedDevice}
-              onClose={() => setSelectedDevice(null)}
-            />
-          </div>
-        )}
       </div>
 
       {/* Terminal Panel */}
@@ -337,6 +396,13 @@ export default function App() {
           <span>v2.1.0</span>
         </div>
       </div>
+
+      {/* Export Panel Modal */}
+      <ExportPanel
+        devices={devices}
+        isOpen={showExport}
+        onClose={() => setShowExport(false)}
+      />
     </div>
   );
 }
